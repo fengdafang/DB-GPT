@@ -529,10 +529,25 @@ class MarkdownHeaderTextSplitter(TextSplitter):
                 line["content"] = f'"{subtitles}": ' + line["content"]
                 aggregated_chunks.append(line)
 
-        return [
-            Chunk(content=chunk["content"], metadata=chunk["metadata"])
-            for chunk in aggregated_chunks
-        ]
+        chunks: List[Chunk] = []
+        size_chunk_overlap = min(self._chunk_overlap, max(self._chunk_size - 1, 0))
+        size_splitter = RecursiveCharacterTextSplitter(
+            chunk_size=self._chunk_size,
+            chunk_overlap=size_chunk_overlap,
+            length_function=self._length_function,
+            separator=self._separator,
+        )
+        for chunk in aggregated_chunks:
+            content = chunk["content"]
+            metadata = chunk["metadata"]
+            if self._length_function(content) <= self._chunk_size:
+                chunks.append(Chunk(content=content, metadata=metadata))
+                continue
+
+            for split_content in size_splitter.split_text(content):
+                chunks.append(Chunk(content=split_content, metadata=metadata.copy()))
+
+        return chunks
 
     def split_text(  # type: ignore
         self,
